@@ -3,8 +3,19 @@ use gpui_kit::{
     component::{ActiveTheme, TitleBar},
     *,
 };
+use masterlist::MasterList;
 
-pub(crate) struct MainApp;
+pub struct MainApp {
+    masterlist: Entity<MasterList>,
+}
+
+impl MainApp {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            masterlist: cx.new(|_| MasterList),
+        }
+    }
+}
 
 impl Render for MainApp {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -18,13 +29,6 @@ impl Render for MainApp {
                         .child("Main App with GPUI Kit"),
                 ),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child("MAIN APP CONTENT"),
-            )
+            .child(div().flex().flex_1().child(self.masterlist.clone()))
     }
 }

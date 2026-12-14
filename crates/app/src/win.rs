@@ -18,7 +18,7 @@ pub(crate) fn run_app() {
                 ..Default::default()
             },
             cx,
-            |_, cx| cx.new(|_| MainApp),
+            |_, cx| cx.new(|cx| MainApp::new(cx)),
         )
         .detach_and_log_err(cx);
     })
