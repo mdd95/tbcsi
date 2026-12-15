@@ -12,7 +12,7 @@ pub struct MainApp {
 impl MainApp {
     pub fn new(cx: &mut App) -> Self {
         Self {
-            masterlist: cx.new(|_| MasterList),
+            masterlist: cx.new(|_| MasterList::new()),
         }
     }
 }
