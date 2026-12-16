@@ -1,17 +1,20 @@
 use csv::ReaderBuilder;
+use gpui_kit::prelude::*;
 use gpui_kit::{
-    component::{ActiveTheme, button::Button, separator::Separator, toolbar::Toolbar},
-    *,
+    Context, Window,
+    component::{button::Button, separator::Separator, toolbar::Toolbar},
+    div,
 };
 use rfd::AsyncFileDialog;
+use std::path::PathBuf;
 
-struct ListRow {
+struct Data {
     headers: Vec<String>,
     rows: Vec<Vec<String>>,
 }
 
 pub struct MasterList {
-    data: Option<ListRow>,
+    data: Option<Data>,
     error: Option<String>,
 }
 
@@ -30,37 +33,24 @@ impl MasterList {
                 .set_title("Select a CSV File")
                 .pick_file()
                 .await;
-
-            let Some(file_handle) = file else {
+            let Some(file) = file else {
                 return;
             };
 
-            let path = file_handle.path().to_path_buf();
-
-            let result = (|| -> Result<ListRow, csv::Error> {
-                let mut reader = ReaderBuilder::new().has_headers(true).from_path(path)?;
-
-                let headers = reader.headers()?.iter().map(ToString::to_string).collect();
-
-                let mut rows = Vec::new();
-
-                for record in reader.records() {
-                    let record = record?;
-                    rows.push(record.iter().map(ToString::to_string).collect())
-                }
-                Ok(ListRow { headers, rows })
-            })();
+            let path = file.path().to_path_buf();
+            let result = cx.background_spawn(async move { read_csv(path) }).await;
 
             this.update(cx, |this, cx| {
                 match result {
                     Ok(data) => {
                         this.data = Some(data);
+                        this.error = None;
                     }
                     Err(err) => {
+                        this.data = None;
                         this.error = Some(err.to_string());
                     }
                 }
-
                 cx.notify();
             })
             .ok();
@@ -75,8 +65,6 @@ impl Render for MasterList {
             .w_full()
             .child(
                 Toolbar::new("toolbar")
-                    .border_b_1()
-                    .border_color(cx.theme().border)
                     .child(
                         Button::new("btn-import")
                             .label("Import")
@@ -97,4 +85,16 @@ impl Render for MasterList {
                 }),
             }))
     }
+}
+
+fn read_csv(path: PathBuf) -> Result<Data, csv::Error> {
+    let mut reader = ReaderBuilder::new().has_headers(true).from_path(path)?;
+    let headers = reader.headers()?.iter().map(ToString::to_string).collect();
+    let mut rows = Vec::new();
+
+    for record in reader.records() {
+        let record = record?;
+        rows.push(record.iter().map(ToString::to_string).collect());
+    }
+    Ok(Data { headers, rows })
 }

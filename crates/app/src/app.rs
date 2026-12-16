@@ -1,7 +1,9 @@
+use gpui_kit::prelude::*;
 use gpui_kit::{
+    App, Context, Entity, Window,
     base::{StyledExt, v_flex},
-    component::{ActiveTheme, TitleBar},
-    *,
+    component::TitleBar,
+    div,
 };
 use masterlist::MasterList;
 
@@ -18,11 +20,11 @@ impl MainApp {
 }
 
 impl Render for MainApp {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .size_full()
             .child(
-                TitleBar::new().bg(cx.theme().title_bar).child(
+                TitleBar::new().child(
                     div()
                         .text_xs()
                         .font_medium()
