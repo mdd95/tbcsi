@@ -1,57 +1,184 @@
 use csv::ReaderBuilder;
-use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Window,
-    component::{button::Button, separator::Separator, toolbar::Toolbar},
+    App, ClickEvent, Context, Entity, PathPromptOptions, Render, SharedString, Window,
+    component::{
+        ActiveTheme as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        table::{Column, DataTable, TableDelegate, TableState},
+        v_flex,
+    },
     div,
+    prelude::*,
+    px,
 };
-use rfd::AsyncFileDialog;
 use std::path::PathBuf;
 
-struct Data {
-    headers: Vec<String>,
-    rows: Vec<Vec<String>>,
+#[derive(Default)]
+pub struct CsvDelegate {
+    columns: Vec<Column>,
+    rows: Vec<Vec<SharedString>>,
+    order: Vec<usize>,
 }
 
-pub struct MasterList {
-    data: Option<Data>,
-    error: Option<String>,
-}
+impl CsvDelegate {
+    fn read(path: &PathBuf) -> Result<Self, csv::Error> {
+        let is_tsv = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("tsv"));
 
-impl MasterList {
-    pub fn new() -> Self {
-        Self {
-            data: None,
-            error: None,
+        let mut reader = ReaderBuilder::new()
+            .delimiter(if is_tsv { b'\t' } else { b',' })
+            .flexible(true)
+            .from_path(path)?;
+
+        let headers = reader.headers()?.clone();
+
+        let mut rows = Vec::new();
+
+        for record in reader.records() {
+            rows.push(
+                record?
+                    .iter()
+                    .map(|v| SharedString::from(v.to_string()))
+                    .collect::<Vec<_>>(),
+            );
         }
+
+        let columns = headers
+            .iter()
+            .enumerate()
+            .map(|(ix, name)| {
+                let longest = rows
+                    .iter()
+                    .take(100)
+                    .filter_map(|r| r.get(ix))
+                    .map(|v| v.chars().count())
+                    .chain([name.chars().count()])
+                    .max()
+                    .unwrap_or(0);
+
+                let width = (longest as f32 * 8. + 40.).clamp(80., 360.);
+
+                Column::new(
+                    format!("col-{}", ix),
+                    name.trim_start_matches('\u{feff}').to_string(),
+                )
+                .width(px(width))
+                .sortable()
+            })
+            .collect();
+
+        let order = (0..rows.len()).collect();
+
+        Ok(Self {
+            columns,
+            rows,
+            order,
+        })
     }
 
-    fn open_csv(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let file = AsyncFileDialog::new()
-                .add_filter("CSV File", &["csv"])
-                .set_title("Select a CSV File")
-                .pick_file()
-                .await;
-            let Some(file) = file else {
+    fn cell(&self, row_ix: usize, col_ix: usize) -> SharedString {
+        self.rows[row_ix].get(col_ix).cloned().unwrap_or_default()
+    }
+}
+
+
+impl TableDelegate for CsvDelegate {
+    fn columns_count(&self, _: &App) -> usize {
+        self.columns.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.order.len()
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        self.columns[col_ix].clone()
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .truncate()
+            .child(self.cell(self.order[row_ix], col_ix))
+    }
+}
+
+pub struct CsvViewer {
+    table: Entity<TableState<CsvDelegate>>,
+    status: SharedString,
+}
+
+impl CsvViewer {
+    pub fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let table = cx.new(|cx| TableState::new(CsvDelegate::default(), window, cx));
+
+        let mut this = Self {
+            table,
+            status: "Open a file to get started".into(),
+        };
+
+        if let Some(path) = path {
+            this.load(path, window, cx)
+        };
+
+        this
+    }
+
+    fn open(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
                 return;
             };
 
-            let path = file.path().to_path_buf();
-            let result = cx.background_spawn(async move { read_csv(path) }).await;
+            if let Some(path) = paths.into_iter().next() {
+                this.update_in(cx, |this, window, cx| this.load(path, window, cx))
+                    .ok();
+            }
+        })
+        .detach();
+    }
 
-            this.update(cx, |this, cx| {
-                match result {
-                    Ok(data) => {
-                        this.data = Some(data);
-                        this.error = None;
-                    }
-                    Err(err) => {
-                        this.data = None;
-                        this.error = Some(err.to_string());
-                    }
+    fn load(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.status = format!("Loading {}...", path.display()).into();
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let file = path.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { CsvDelegate::read(&file) })
+                .await;
+
+            this.update(cx, |this, cx| match result {
+                Ok(data) => {
+                    this.status = format!(
+                        "{}: {} rows, {} columns",
+                        path.display(),
+                        data.rows.len(),
+                        data.columns.len()
+                    )
+                    .into();
+
+                    this.table.update(cx, |table, cx| {
+                        *table.delegate_mut() = data;
+                        table.refresh(cx);
+                    });
                 }
-                cx.notify();
+                Err(err) => this.status = format!("Couldn't read file: {}", err).into(),
             })
             .ok();
         })
@@ -59,42 +186,25 @@ impl MasterList {
     }
 }
 
-impl Render for MasterList {
+impl Render for CsvViewer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .w_full()
+        v_flex()
+            .size_full()
+            .p_3()
+            .gap_3()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
             .child(
-                Toolbar::new("toolbar")
+                h_flex()
+                    .gap_3()
                     .child(
-                        Button::new("btn-import")
-                            .label("Import")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_csv(cx))),
+                        Button::new("open")
+                            .primary()
+                            .label("Open CSV")
+                            .on_click(cx.listener(Self::open)),
                     )
-                    .child(Button::new("btn-export").label("Export"))
-                    .content(Separator::vertical().h_5()),
+                    .child(div().text_sm().child(self.status.clone())),
             )
-            .child(div().w_full().p_4().child(match &self.error {
-                Some(error) => div().child(format!("Error: {}", error)),
-                None => div().child(match &self.data {
-                    Some(data) => format!(
-                        "Loaded {} rows and {} columns",
-                        data.rows.len(),
-                        data.headers.len()
-                    ),
-                    None => "No CSV loaded".to_string(),
-                }),
-            }))
+            .child(DataTable::new(&self.table).stripe(true).bordered(true))
     }
-}
-
-fn read_csv(path: PathBuf) -> Result<Data, csv::Error> {
-    let mut reader = ReaderBuilder::new().has_headers(true).from_path(path)?;
-    let headers = reader.headers()?.iter().map(ToString::to_string).collect();
-    let mut rows = Vec::new();
-
-    for record in reader.records() {
-        let record = record?;
-        rows.push(record.iter().map(ToString::to_string).collect());
-    }
-    Ok(Data { headers, rows })
 }

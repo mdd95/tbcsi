@@ -1,20 +1,20 @@
-use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, Window,
-    base::{StyledExt, v_flex},
-    component::TitleBar,
+    Context, Entity, Window,
+    base::StyledExt as _,
+    component::{TitleBar, v_flex},
     div,
+    prelude::*,
 };
-use masterlist::MasterList;
+use masterlist::CsvViewer;
 
 pub struct MainApp {
-    masterlist: Entity<MasterList>,
+    masterlist: Entity<CsvViewer>,
 }
 
 impl MainApp {
-    pub fn new(cx: &mut App) -> Self {
+    pub fn new(win: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            masterlist: cx.new(|_| MasterList::new()),
+            masterlist: cx.new(move |cx| CsvViewer::new(None, win, cx)),
         }
     }
 }
