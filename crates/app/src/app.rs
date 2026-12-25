@@ -5,16 +5,16 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use masterlist::CsvViewer;
+use masterlist::table::Viewer;
 
 pub struct MainApp {
-    masterlist: Entity<CsvViewer>,
+    masterlist: Entity<Viewer>,
 }
 
 impl MainApp {
     pub fn new(win: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            masterlist: cx.new(move |cx| CsvViewer::new(None, win, cx)),
+            masterlist: cx.new(move |cx| Viewer::new(win, cx)),
         }
     }
 }
