@@ -15,7 +15,8 @@ use gpui_kit::{
 use rfd::AsyncFileDialog;
 use std::rc::Rc;
 
-use crate::delegate::{FIELDS, SheetDelegate};
+use crate::delegate::SheetDelegate;
+use crate::field::Field;
 use crate::sheet::Sheet;
 
 macro_rules! clone {
@@ -88,13 +89,13 @@ impl Viewer {
                 .map(|(i, h)| SharedString::from(format!("{}. {}", i + 1, h))),
         );
 
-        let selects: Vec<_> = FIELDS
+        let selects: Vec<_> = Field::COLUMNS
             .iter()
             .map(|field| {
                 let found = sheet
                     .headers
                     .iter()
-                    .position(|v| normalize(v) == normalize(field.name))
+                    .position(|v| field.token.iter().any(|t| normalize(v) == normalize(t)))
                     .map_or(0, |i| i + 1);
 
                 let items = options.clone();
@@ -112,14 +113,16 @@ impl Viewer {
                 clone!(selects => chosen, view, sheet);
 
                 ctn.child(DialogHeader::new().child(DialogTitle::new().child("Match columns")))
-                    .child(v_flex().gap_2().children(FIELDS.iter().zip(&selects).map(
-                        |(field, select)| {
-                            h_flex()
-                                .gap_3()
-                                .child(div().w(px(120.)).child(field.name.to_string()))
-                                .child(div().flex_1().child(Select::new(select)))
-                        },
-                    )))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .children(Field::COLUMNS.iter().zip(&selects).map(|(f, s)| {
+                                h_flex()
+                                    .gap_3()
+                                    .child(div().w(px(120.)).child(f.label.to_string()))
+                                    .child(div().flex_1().child(Select::new(s)))
+                            })),
+                    )
                     .child(
                         DialogFooter::new()
                             .child(
@@ -165,7 +168,7 @@ impl Viewer {
             let delegate = table.delegate_mut();
 
             delegate.sheet = Some(Sheet {
-                headers: FIELDS.iter().map(|f| SharedString::from(f.name)).collect(),
+                headers: Field::headers(),
                 rows,
             });
 

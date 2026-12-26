@@ -3,38 +3,10 @@ use gpui_kit::{
     component::table::{Column, TableDelegate, TableState},
     div,
     prelude::*,
-    px,
 };
 
+use crate::field::Field;
 use crate::sheet::Sheet;
-
-pub struct Field {
-    pub name: &'static str,
-    width: f32,
-}
-
-pub const FIELDS: [Field; 5] = [
-    Field {
-        name: "Job Order",
-        width: 90.,
-    },
-    Field {
-        name: "Nature of Work",
-        width: 120.,
-    },
-    Field {
-        name: "Work Order",
-        width: 120.,
-    },
-    Field {
-        name: "Location",
-        width: 180.,
-    },
-    Field {
-        name: "Description",
-        width: 180.,
-    },
-];
 
 pub struct SheetDelegate {
     columns: Vec<Column>,
@@ -44,17 +16,9 @@ pub struct SheetDelegate {
 
 impl SheetDelegate {
     pub fn new() -> Self {
-        let columns = FIELDS
-            .iter()
-            .enumerate()
-            .map(|(ix, field)| {
-                Column::new(format!("col-{}", ix), field.name).width(px(field.width))
-            })
-            .collect();
-
         Self {
             sheet: None,
-            columns,
+            columns: Field::to_columns(),
             order: Vec::new(),
         }
     }
