@@ -1,3 +1,4 @@
+use calamine::{Reader, open_workbook_auto};
 use gpui_kit::{
     ClickEvent, Entity, SharedString, Window,
     base::{IndexPath, h_flex, v_flex},
@@ -13,25 +14,26 @@ use gpui_kit::{
     px,
 };
 use rfd::AsyncFileDialog;
-use std::rc::Rc;
+use std::{error::Error, ffi::OsStr, rc::Rc};
 
-use crate::delegate::SheetDelegate;
-use crate::field::Field;
-use crate::sheet::Sheet;
+use crate::{delegate::SheetDelegate, field::Field, rw::read_csv, sheet::Sheet};
+
+macro_rules! eq_ci {
+    ($ext:expr, $($pat:literal)|+) => {
+        $($ext.eq_ignore_ascii_case($pat))||+
+    };
+}
 
 macro_rules! clone {
     () => {};
-
     ($($old:ident $(=> $new:ident)?),+ $(,)?) => {
         $(
             clone!(@single $old $(=> $new)?);
         )+
     };
-
     (@single $old:ident => $new:ident) => {
         let $new = $old.clone();
     };
-
     (@single $var:ident) => {
         let $var = $var.clone();
     };
@@ -53,7 +55,7 @@ impl Viewer {
             let handle = AsyncFileDialog::new()
                 .add_filter("CSV File", &["csv"])
                 .add_filter("TSV File", &["tsv"])
-                .add_filter("Excel File", &["xlsx", "xlsm", "xls"])
+                .add_filter("Excel Workbook", &["xlsx", "xlsm", "xls"])
                 .set_title("Select a file to import")
                 .pick_file()
                 .await;
@@ -63,15 +65,41 @@ impl Viewer {
             };
 
             let path = file.path().to_path_buf();
+            let ext = file.path().extension().and_then(OsStr::to_str);
 
-            let result = cx
-                .background_executor()
-                .spawn(async move { Sheet::read(&path) })
-                .await;
+            let result: Result<Option<Sheet>, Box<dyn Error + Send + Sync>> = match ext {
+                Some(e) if eq_ci!(e, "csv") => {
+                    clone!(path);
+                    cx.background_executor()
+                        .spawn(async move { read_csv(&path, b',') })
+                        .await
+                        .map(Some)
+                        .map_err(Into::into)
+                }
+                Some(e) if eq_ci!(e, "tsv") => {
+                    clone!(path);
+                    cx.background_executor()
+                        .spawn(async move { read_csv(&path, b'\t') })
+                        .await
+                        .map(Some)
+                        .map_err(Into::into)
+                }
+                Some(e) if eq_ci!(e, "xlsx" | "xlsm" | "xls") => {
+                    clone!(path);
+
+                    let workbook = open_workbook_auto(&path).ok().unwrap();
+                    let worksheets = workbook.sheet_names();
+
+                    println!("{:?}", worksheets);
+
+                    Ok(Some(Sheet::default()))
+                }
+                _ => todo!(),
+            };
 
             this.update_in(cx, |this, win, cx| match result {
-                Ok(sheet) => this.map_columns(sheet, win, cx),
-                Err(err) => todo!(),
+                Ok(Some(sheet)) => this.map_columns(sheet, win, cx),
+                _ => todo!(),
             })
             .ok();
         })
