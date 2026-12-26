@@ -1,18 +1,40 @@
 use gpui_kit::{
-    ClickEvent, Entity, Window,
-    base::{h_flex, v_flex},
+    ClickEvent, Entity, SharedString, Window,
+    base::{IndexPath, h_flex, v_flex},
     component::{
-        ActiveTheme as _,
+        ActiveTheme as _, WindowExt,
         button::{Button, ButtonVariants as _},
+        dialog::{DialogFooter, DialogHeader, DialogTitle},
+        select::{Select, SelectState},
         table::{DataTable, TableState},
     },
     div,
     prelude::*,
+    px,
 };
 use rfd::AsyncFileDialog;
+use std::rc::Rc;
 
-use crate::delegate::SheetDelegate;
+use crate::delegate::{FIELDS, SheetDelegate};
 use crate::sheet::Sheet;
+
+macro_rules! clone {
+    () => {};
+
+    ($($old:ident $(=> $new:ident)?),+ $(,)?) => {
+        $(
+            clone!(@single $old $(=> $new)?);
+        )+
+    };
+
+    (@single $old:ident => $new:ident) => {
+        let $new = $old.clone();
+    };
+
+    (@single $var:ident) => {
+        let $var = $var.clone();
+    };
+}
 
 pub struct Viewer {
     table: Entity<TableState<SheetDelegate>>,
@@ -47,12 +69,108 @@ impl Viewer {
                 .await;
 
             this.update_in(cx, |this, win, cx| match result {
-                Ok(sheet) => todo!(),
+                Ok(sheet) => this.map_columns(sheet, win, cx),
                 Err(err) => todo!(),
             })
             .ok();
         })
         .detach();
+    }
+
+    fn map_columns(&mut self, sheet: Sheet, win: &mut Window, cx: &mut Context<Self>) {
+        let mut options = vec![SharedString::from("(no selected column)")];
+
+        options.extend(
+            sheet
+                .headers
+                .iter()
+                .enumerate()
+                .map(|(i, h)| SharedString::from(format!("{}. {}", i + 1, h))),
+        );
+
+        let selects: Vec<_> = FIELDS
+            .iter()
+            .map(|field| {
+                let found = sheet
+                    .headers
+                    .iter()
+                    .position(|v| normalize(v) == normalize(field.name))
+                    .map_or(0, |i| i + 1);
+
+                let items = options.clone();
+                cx.new(|cx| SelectState::new(items, Some(IndexPath::default().row(found)), win, cx))
+            })
+            .collect();
+
+        let view = cx.entity();
+        let sheet = Rc::new(sheet);
+
+        win.open_dialog(cx, move |dialog, _, _| {
+            clone!(selects, view, sheet);
+
+            dialog.w(px(520.)).content(move |ctn, _, _| {
+                clone!(selects => chosen, view, sheet);
+
+                ctn.child(DialogHeader::new().child(DialogTitle::new().child("Match columns")))
+                    .child(v_flex().gap_2().children(FIELDS.iter().zip(&selects).map(
+                        |(field, select)| {
+                            h_flex()
+                                .gap_3()
+                                .child(div().w(px(120.)).child(field.name.to_string()))
+                                .child(div().flex_1().child(Select::new(select)))
+                        },
+                    )))
+                    .child(
+                        DialogFooter::new()
+                            .child(
+                                Button::new("btnCancel")
+                                    .label("Cancel")
+                                    .on_click(|_, win, cx| win.close_dialog(cx)),
+                            )
+                            .child(Button::new("btnApply").label("Import").on_click(
+                                move |_, win, cx| {
+                                    let mapping = chosen
+                                        .iter()
+                                        .map(|s| {
+                                            s.read(cx)
+                                                .selected_index(cx)
+                                                .and_then(|i| i.row.checked_sub(1))
+                                        })
+                                        .collect::<Vec<_>>();
+
+                                    view.update(cx, |this, cx| this.apply(&sheet, &mapping, cx));
+                                    win.close_dialog(cx);
+                                },
+                            )),
+                    )
+            })
+        });
+    }
+
+    fn apply(&mut self, sheet: &Sheet, mapping: &[Option<usize>], cx: &mut Context<Self>) {
+        let rows = sheet
+            .rows
+            .iter()
+            .map(|r| {
+                mapping
+                    .iter()
+                    .map(|s| s.and_then(|i| r.get(i)).cloned().unwrap_or_default())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+
+        let count = rows.len();
+
+        self.table.update(cx, |table, cx| {
+            let delegate = table.delegate_mut();
+
+            delegate.sheet = Some(Sheet {
+                headers: FIELDS.iter().map(|f| SharedString::from(f.name)).collect(),
+                rows,
+            });
+
+            table.refresh(cx);
+        });
     }
 }
 
@@ -74,4 +192,11 @@ impl Render for Viewer {
             )
             .child(DataTable::new(&self.table).stripe(true).bordered(true))
     }
+}
+
+fn normalize(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
 }

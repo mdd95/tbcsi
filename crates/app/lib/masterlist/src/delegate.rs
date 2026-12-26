@@ -8,12 +8,12 @@ use gpui_kit::{
 
 use crate::sheet::Sheet;
 
-struct Field {
-    name: &'static str,
+pub struct Field {
+    pub name: &'static str,
     width: f32,
 }
 
-const FIELDS: [Field; 5] = [
+pub const FIELDS: [Field; 5] = [
     Field {
         name: "Job Order",
         width: 90.,
@@ -37,9 +37,9 @@ const FIELDS: [Field; 5] = [
 ];
 
 pub struct SheetDelegate {
-    sheet: Option<Sheet>,
     columns: Vec<Column>,
-    order: Vec<usize>,
+    pub order: Vec<usize>,
+    pub sheet: Option<Sheet>,
 }
 
 impl SheetDelegate {
@@ -75,7 +75,7 @@ impl TableDelegate for SheetDelegate {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        self.order.len()
+        self.sheet.as_ref().map_or(0, |s| s.rows.len())
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -91,9 +91,6 @@ impl TableDelegate for SheetDelegate {
     ) -> impl IntoElement {
         div()
             .truncate()
-            .child(match self.cell(self.order[row_ix], col_ix) {
-                Some(e) => e.to_string(),
-                None => "".to_string(),
-            })
+            .child(self.cell(row_ix, col_ix).unwrap_or("").to_string())
     }
 }
