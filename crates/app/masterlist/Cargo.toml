@@ -1,0 +1,10 @@
+[package]
+name = "masterlist"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+calamine.workspace = true
+csv.workspace = true
+gpui-kit.workspace = true
+rfd.workspace = true

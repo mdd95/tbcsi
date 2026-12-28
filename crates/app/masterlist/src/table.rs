@@ -209,19 +209,17 @@ impl Render for Viewer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .size_full()
-            .p_3()
-            .gap_3()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                h_flex().gap_3().child(
+                h_flex().p_3().gap_3().child(
                     Button::new("open")
                         .primary()
                         .label("Open CSV")
                         .on_click(cx.listener(Self::import)),
                 ),
             )
-            .child(DataTable::new(&self.table).stripe(true).bordered(true))
+            .child(DataTable::new(&self.table).stripe(true).bordered(false))
     }
 }
 
