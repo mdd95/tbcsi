@@ -1,11 +1,13 @@
 use gpui_kit::{
-    App, ParentElement, SharedString, Styled, Window,
-    component::table::{Column, TableDelegate, TableState},
-    div,
+    App, SharedString, Window,
+    component::{
+        label::Label,
+        table::{Column, TableDelegate, TableState},
+    },
     prelude::*,
 };
 
-use crate::field::Field;
+use crate::colspec::ColumnSpec;
 use crate::sheet::Sheet;
 
 pub struct SheetDelegate {
@@ -18,7 +20,7 @@ impl SheetDelegate {
     pub fn new() -> Self {
         Self {
             sheet: None,
-            columns: Field::to_columns(),
+            columns: ColumnSpec::columns(),
             order: Vec::new(),
         }
     }
@@ -53,8 +55,8 @@ impl TableDelegate for SheetDelegate {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        div()
+        Label::new(self.cell(row_ix, col_ix).unwrap_or("").to_string())
             .truncate()
-            .child(self.cell(row_ix, col_ix).unwrap_or("").to_string())
+            .selectable(true)
     }
 }

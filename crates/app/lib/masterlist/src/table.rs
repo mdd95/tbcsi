@@ -16,7 +16,7 @@ use gpui_kit::{
 use rfd::AsyncFileDialog;
 use std::{error::Error, ffi::OsStr, rc::Rc};
 
-use crate::{delegate::SheetDelegate, field::Field, rw::read_csv, sheet::Sheet};
+use crate::{colspec::ColumnSpec, delegate::SheetDelegate, rw::read_csv, sheet::Sheet};
 
 macro_rules! eq_ci {
     ($ext:expr, $($pat:literal)|+) => {
@@ -117,13 +117,13 @@ impl Viewer {
                 .map(|(i, h)| SharedString::from(format!("{}. {}", i + 1, h))),
         );
 
-        let selects: Vec<_> = Field::COLUMNS
+        let selects: Vec<_> = ColumnSpec::ALL
             .iter()
             .map(|field| {
                 let found = sheet
                     .headers
                     .iter()
-                    .position(|v| field.token.iter().any(|t| normalize(v) == normalize(t)))
+                    .position(|v| field.aliases.iter().any(|t| normalize(v) == normalize(t)))
                     .map_or(0, |i| i + 1);
 
                 let items = options.clone();
@@ -144,7 +144,7 @@ impl Viewer {
                     .child(
                         v_flex()
                             .gap_2()
-                            .children(Field::COLUMNS.iter().zip(&selects).map(|(f, s)| {
+                            .children(ColumnSpec::ALL.iter().zip(&selects).map(|(f, s)| {
                                 h_flex()
                                     .gap_3()
                                     .child(div().w(px(120.)).child(f.label.to_string()))
@@ -196,7 +196,7 @@ impl Viewer {
             let delegate = table.delegate_mut();
 
             delegate.sheet = Some(Sheet {
-                headers: Field::headers(),
+                headers: ColumnSpec::headers(),
                 rows,
             });
 
