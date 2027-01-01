@@ -16,7 +16,7 @@ use gpui_kit::{
 use rfd::AsyncFileDialog;
 use std::{error::Error, ffi::OsStr, rc::Rc};
 
-use crate::{colspec::ColumnSpec, delegate::SheetDelegate, rw::read_csv, sheet::Sheet};
+use crate::{colspec::ColumnSpec, db::Db, delegate::SheetDelegate, rw::read_csv, sheet::Sheet};
 
 macro_rules! eq_ci {
     ($ext:expr, $($pat:literal)|+) => {
@@ -41,13 +41,14 @@ macro_rules! clone {
 
 pub struct Viewer {
     table: Entity<TableState<SheetDelegate>>,
+    db: Db,
 }
 
 impl Viewer {
-    pub fn new(win: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(db: Db, win: &mut Window, cx: &mut Context<Self>) -> Self {
         let table = cx.new(|cx| TableState::new(SheetDelegate::new(), win, cx));
 
-        Self { table }
+        Self { table, db }
     }
 
     fn import(&mut self, _: &ClickEvent, win: &mut Window, cx: &mut Context<Self>) {

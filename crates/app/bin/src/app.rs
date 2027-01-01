@@ -5,16 +5,16 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use masterlist::table::Viewer;
+use masterlist::{db::Db, table::Viewer};
 
 pub struct MainApp {
     masterlist: Entity<Viewer>,
 }
 
 impl MainApp {
-    pub fn new(win: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(db: Db, win: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            masterlist: cx.new(move |cx| Viewer::new(win, cx)),
+            masterlist: cx.new(move |cx| Viewer::new(db, win, cx)),
         }
     }
 }

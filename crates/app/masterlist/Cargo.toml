@@ -8,3 +8,4 @@ calamine.workspace = true
 csv.workspace = true
 gpui-kit.workspace = true
 rfd.workspace = true
+rusqlite.workspace = true
